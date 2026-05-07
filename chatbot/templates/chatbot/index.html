@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#020617" />
+  <title>NexusAI — Smart Chat Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { syne: ['Syne', 'sans-serif'], dm: ['DM Sans', 'sans-serif'] },
+          colors: {
+            brand: { 50:'#f0fdf9', 100:'#ccfbef', 200:'#99f6e0', 300:'#5eead4', 400:'#2dd4bf', 500:'#14b8a6', 600:'#0d9488', 700:'#0f766e', 800:'#115e59', 900:'#134e4a' },
+            ink: { 50:'#f8fafc', 100:'#f1f5f9', 200:'#e2e8f0', 300:'#cbd5e1', 400:'#94a3b8', 500:'#64748b', 600:'#475569', 700:'#334155', 800:'#1e293b', 900:'#0f172a', 950:'#020617' },
+          },
+          animation: {
+            'slide-up': 'slideUp 0.35s cubic-bezier(0.16,1,0.3,1)',
+            'fade-in': 'fadeIn 0.25s ease-out',
+            'pulse-dot': 'pulseDot 1.4s ease-in-out infinite',
+            'shimmer': 'shimmer 2s infinite',
+          },
+          keyframes: {
+            slideUp: { from:{ opacity:'0', transform:'translateY(16px)' }, to:{ opacity:'1', transform:'translateY(0)' } },
+            fadeIn: { from:{ opacity:'0' }, to:{ opacity:'1' } },
+            pulseDot: { '0%,80%,100%':{ transform:'scale(0)', opacity:'0.5' }, '40%':{ transform:'scale(1)', opacity:'1' } },
+            shimmer: { '0%':{ backgroundPosition:'-200% 0' }, '100%':{ backgroundPosition:'200% 0' } },
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'DM Sans', sans-serif; background: #020617; color: #f1f5f9; overflow: hidden; height: 100vh; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    .sidebar-glass { background: rgba(15,23,42,0.92); backdrop-filter: blur(20px); border-right: 1px solid rgba(255,255,255,0.06); }
+    .chat-bg { background: radial-gradient(ellipse at 20% 50%, rgba(13,148,136,0.08) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, rgba(99,102,241,0.06) 0%, transparent 50%), #020617; }
+    .user-bubble { background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%); border-radius: 18px 18px 4px 18px; }
+    .bot-bubble { background: rgba(30,41,59,0.8); border: 1px solid rgba(255,255,255,0.07); border-radius: 18px 18px 18px 4px; backdrop-filter: blur(10px); }
+    .input-area { background: rgba(15,23,42,0.95); border-top: 1px solid rgba(255,255,255,0.07); backdrop-filter: blur(20px); }
+    .send-btn { background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%); transition: all 0.2s ease; }
+    .send-btn:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(20,184,166,0.4); }
+    .send-btn:active { transform: scale(0.95); }
+    .conv-item { transition: all 0.2s ease; border-radius: 10px; cursor: pointer; }
+    .conv-item:hover { background: rgba(255,255,255,0.06); }
+    .conv-item.active { background: rgba(13,148,136,0.15); border: 1px solid rgba(13,148,136,0.3); }
+    .typing-dot { width: 8px; height: 8px; border-radius: 50%; background: #14b8a6; display: inline-block; margin: 0 2px; animation: pulseDot 1.4s ease-in-out infinite; }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    .logo-glow { text-shadow: 0 0 30px rgba(20,184,166,0.5); }
+    .textarea-custom { resize: none; outline: none; background: transparent; color: #f1f5f9; caret-color: #14b8a6; font-size: 16px; }
+    .textarea-custom::placeholder { color: #475569; }
+    .welcome-card { background: rgba(20,184,166,0.06); border: 1px solid rgba(20,184,166,0.15); border-radius: 16px; }
+    .sidebar-open { transform: translateX(0); }
+    .sidebar-closed { transform: translateX(-100%); }
+    @media (min-width: 768px) { .sidebar-closed { transform: translateX(0); } }
+    @media (max-width: 640px) {
+      .max-w-[75%] { max-width: 85% !important; }
+      .w-7, .w-3\.5 { display: none; }
+      .px-4.md\:px-8 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    }
+    @media (min-width: 641px) and (max-width: 1024px) {
+      aside { width: 70%; }
+      .max-w-[75%] { max-width: 80% !important; }
+    }
+    @media (hover: none) and (pointer: coarse) {
+      button { -webkit-tap-highlight-color: transparent; }
+    }
+    .voice-listening { animation: voicePulse 1s ease-in-out infinite; }
+    @keyframes voicePulse { 
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.7); }
+      50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); }
+    }
+    .message-wrapper {
+      position: relative;
+    }
+    .bot-bubble-container {
+      position: relative;
+      display: inline-block;
+    }
+    .bot-action-buttons {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: flex;
+      gap: 6px;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .bot-bubble-container:hover .bot-action-buttons {
+      opacity: 1;
+    }
+    .action-btn {
+      background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
+      color: white;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+      box-shadow: 0 2px 8px rgba(20,184,166,0.3);
+      opacity: 0.85;
+    }
+    .action-btn:hover {
+      transform: scale(1.15) translateY(-1px);
+      box-shadow: 0 4px 12px rgba(20,184,166,0.5);
+      opacity: 1;
+    }
+    .action-btn:active {
+      transform: scale(0.95);
+    }
+    .action-btn.speaking {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: 0 2px 8px rgba(245,158,11,0.4);
+      animation: pulse-audio 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse-audio {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+    .action-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .action-btn:focus {
+      outline: 2px solid rgba(20,184,166,0.5);
+      outline-offset: 2px;
+    }
+    .copy-feedback {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #10b981;
+      color: white;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      z-index: 50;
+      animation: slideInRight 0.3s ease;
+      box-shadow: 0 4px 12px rgba(16,185,129,0.3);
+    }
+    @keyframes slideInRight {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+  <!-- ── Mobile Overlay ─────────────────────────────────────────── -->
+  <div id="overlay" class="fixed inset-0 bg-black/50 z-20 hidden md:hidden" onclick="toggleSidebar()"></div>
+
+  <!-- ── Sidebar ─────────────────────────────────────────────────── -->
+  <aside id="sidebar" class="sidebar-glass sidebar-closed md:sidebar-open fixed md:relative z-30 w-72 h-full flex flex-col transition-transform duration-300">
+    <!-- Logo -->
+    <div class="px-5 py-5 border-b border-white/5">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center shadow-lg shadow-teal-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-syne font-800 text-white text-lg logo-glow tracking-tight">NexusAI</h1>
+          <p class="text-xs text-ink-400">Smart Chat Assistant</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Chat Button -->
+    <div class="px-4 pt-4 pb-2">
+      <button onclick="startNewChat()" class="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-teal-500/30 text-teal-400 hover:bg-teal-500/10 transition-all duration-200 text-sm font-medium">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        New Conversation
+      </button>
+    </div>
+
+    <!-- Conversation History -->
+    <div class="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+      <p class="text-xs text-ink-500 px-2 py-1 font-medium uppercase tracking-wider">Recent Chats</p>
+      <div id="conv-list">
+        {% if conversations %}
+          {% for conv in conversations %}
+          <div class="conv-item px-3 py-2.5 group flex items-center gap-2 {% if active_conv_id == conv.id %}active{% endif %}"
+               onclick="loadConversation({{ conv.id }})" data-id="{{ conv.id }}">
+            <svg class="w-3.5 h-3.5 text-ink-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+            </svg>
+            <span class="text-sm text-ink-300 truncate flex-1">{{ conv.title }}</span>
+            <button onclick="event.stopPropagation(); deleteConv({{ conv.id }}, this)" class="opacity-0 group-hover:opacity-100 text-ink-500 hover:text-red-400 transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="text-center py-8 text-ink-500 text-sm" id="empty-history">
+            <svg class="w-8 h-8 mx-auto mb-2 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            </svg>
+            No conversations yet
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- API Setup Info -->
+    <div class="px-4 pb-4 pt-2 border-t border-white/5">
+      <div class="bg-teal-500/5 border border-teal-500/15 rounded-xl px-3.5 py-3">
+        <p class="text-xs text-teal-400 font-medium mb-1 flex items-center gap-1.5">
+          <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/></svg>
+          Setup API Key
+        </p>
+        <p class="text-xs text-ink-400 leading-relaxed">Add your OpenAI, Anthropic, or Gemini key in <code class="text-teal-400 bg-teal-500/10 px-1 rounded">settings.py</code> for full AI responses.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main Chat Area ─────────────────────────────────────────── -->
+  <main class="flex-1 flex flex-col h-full overflow-hidden chat-bg">
+
+    <!-- Header -->
+    <header class="flex items-center gap-3 px-4 md:px-6 py-3.5 border-b border-white/5" style="background:rgba(2,6,23,0.8);backdrop-filter:blur(20px)">
+      <button onclick="toggleSidebar()" class="md:hidden p-2 text-ink-400 hover:text-white transition-colors rounded-lg hover:bg-white/5">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <div class="flex-1">
+        <h2 class="font-syne font-semibold text-white text-sm" id="chat-title">
+          {% if conversation %}{{ conversation.title }}{% else %}New Conversation{% endif %}
+        </h2>
+        <p class="text-xs text-ink-500">AI-powered assistant</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></div>
+        <span class="text-xs text-ink-400">Online</span>
+      </div>
+    </header>
+
+    <!-- Messages -->
+    <div class="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-5" id="messages-container">
+
+      {% if not conversation %}
+      <!-- Welcome Screen -->
+      <div class="flex flex-col items-center justify-center h-full text-center max-w-lg mx-auto" id="welcome-screen">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center mb-5 shadow-xl shadow-teal-500/20">
+          <svg class="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+        </div>
+        <h2 class="font-syne font-bold text-2xl text-white mb-2">Hello! I'm NexusAI</h2>
+        <p class="text-ink-400 text-sm mb-8 leading-relaxed">Your intelligent chat companion. Ask me anything — I'm here to help you think, create, and explore ideas.</p>
+
+        <div class="grid grid-cols-2 gap-3 w-full">
+          <button onclick="sendSuggestion('What can you help me with?')" class="welcome-card p-3.5 text-left hover:border-teal-400/30 transition-all text-sm group">
+            <div class="text-teal-400 mb-1.5 text-base">💡</div>
+            <div class="text-white font-medium text-xs mb-1">Capabilities</div>
+            <div class="text-ink-400 text-xs">What can you help me with?</div>
+          </button>
+          <button onclick="sendSuggestion('Explain how AI chatbots work')" class="welcome-card p-3.5 text-left hover:border-teal-400/30 transition-all text-sm group">
+            <div class="text-teal-400 mb-1.5 text-base">🤖</div>
+            <div class="text-white font-medium text-xs mb-1">Learning</div>
+            <div class="text-ink-400 text-xs">How do AI chatbots work?</div>
+          </button>
+          <button onclick="sendSuggestion('Help me brainstorm ideas for a project')" class="welcome-card p-3.5 text-left hover:border-teal-400/30 transition-all text-sm group">
+            <div class="text-teal-400 mb-1.5 text-base">🚀</div>
+            <div class="text-white font-medium text-xs mb-1">Brainstorm</div>
+            <div class="text-ink-400 text-xs">Help me brainstorm ideas</div>
+          </button>
+          <button onclick="sendSuggestion('Write a short poem about technology')" class="welcome-card p-3.5 text-left hover:border-teal-400/30 transition-all text-sm group">
+            <div class="text-teal-400 mb-1.5 text-base">✍️</div>
+            <div class="text-white font-medium text-xs mb-1">Creative</div>
+            <div class="text-ink-400 text-xs">Write a poem about tech</div>
+          </button>
+        </div>
+      </div>
+      {% else %}
+      <!-- Existing Messages -->
+      {% for msg in messages %}
+      <div class="flex animate-fade-in {% if msg.role == 'user' %}justify-end{% else %}justify-start{% endif %}">
+        {% if msg.role == 'assistant' %}
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center mr-2.5 shrink-0 mt-1 shadow-md shadow-teal-500/20">
+          <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M2 5a2 2 0 012-2h7a2 2 0 012 2v4a2 2 0 01-2 2H9l-3 3v-3H4a2 2 0 01-2-2V5z"/>
+          </svg>
+        </div>
+        {% endif %}
+        <div class="max-w-[75%]">
+          {% if msg.role == 'assistant' %}
+          <div class="bot-bubble-container relative">
+            <div class="bot-bubble text-ink-100 px-4 py-3 text-sm leading-relaxed">
+              {{ msg.content|linebreaksbr }}
+            </div>
+            <div class="bot-action-buttons">
+              <button type="button" class="action-btn" title="Copy response" onclick="copyToClipboard('{{ msg.content|escapejs }}', this)">
+                📋
+              </button>
+              <button type="button" class="action-btn" title="Speak response (Female Voice)" onclick="speakResponse('{{ msg.content|escapejs }}', this)">
+                🔊
+              </button>
+            </div>
+          </div>
+          {% else %}
+          <div class="user-bubble text-white px-4 py-3 text-sm leading-relaxed">
+            {{ msg.content|linebreaksbr }}
+          </div>
+          {% endif %}
+          <p class="text-xs text-ink-500 mt-1 {% if msg.role == 'user' %}text-right{% else %}text-left{% endif %}">
+            {{ msg.timestamp|time:"H:i" }}
+          </p>
+        </div>
+        {% if msg.role == 'user' %}
+        <div class="w-7 h-7 rounded-lg bg-ink-700 flex items-center justify-center ml-2.5 shrink-0 mt-1">
+          <svg class="w-3.5 h-3.5 text-ink-300" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/>
+          </svg>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
+    </div>
+
+    <!-- Input Area -->
+    <div class="input-area px-4 md:px-8 py-4">
+      <div class="max-w-4xl mx-auto">
+        <div class="flex items-end gap-3 bg-ink-800/60 border border-white/8 rounded-2xl px-4 py-3 focus-within:border-teal-500/40 transition-colors">
+          <textarea
+            id="message-input"
+            class="textarea-custom flex-1 text-sm leading-relaxed max-h-32 min-h-[24px]"
+            placeholder="Type your message... (Enter to send, Shift+Enter for new line)"
+            rows="1"
+            onkeydown="handleKeyDown(event)"
+            oninput="autoResize(this)"
+          ></textarea>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="voice-input-btn" onclick="toggleVoiceInput()" class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-lg bg-ink-700 hover:bg-ink-600 text-ink-300 hover:text-teal-400 transition-all" title="Press to speak">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zM5.5 9a.5.5 0 01.5-.5h4a.5.5 0 01.5.5v1a3 3 0 11-6 0V9z"/>
+              </svg>
+            </button>
+            <span class="text-xs text-ink-500 hidden sm:block">Enter ↵</span>
+            <button id="send-btn" onclick="sendMessage()" class="send-btn w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-lg">
+              <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <p class="text-center text-xs text-ink-600 mt-2">NexusAI can make mistakes. Consider checking important information.</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let currentConvId = {% if conversation %}{{ conversation.id }}{% else %}null{% endif %};
+    const csrfToken = '{{ csrf_token }}';
+
+    // ── Sidebar Toggle ─────────────────────────────────────────────
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('overlay');
+      sidebar.classList.toggle('sidebar-closed');
+      sidebar.classList.toggle('sidebar-open');
+      overlay.classList.toggle('hidden');
+    }
+
+    // ── Auto-resize textarea ────────────────────────────────────────
+    function autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 128) + 'px';
+    }
+
+    // ── Handle Enter key ────────────────────────────────────────────
+    function handleKeyDown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const input = document.getElementById('message-input');
+        const message = input.value.trim();
+        if (message) {
+          sendMessage();
+        }
+      }
+    }
+
+    // ── Send suggestion ─────────────────────────────────────────────
+    function sendSuggestion(text) {
+      document.getElementById('message-input').value = text;
+      sendMessage();
+    }
+
+    // ── Send message ────────────────────────────────────────────────
+    async function sendMessage() {
+      const input = document.getElementById('message-input');
+      const message = input.value.trim();
+      if (!message) return;
+
+      // Hide welcome screen
+      const welcome = document.getElementById('welcome-screen');
+      if (welcome) welcome.remove();
+
+      // Append user bubble
+      appendMessage('user', message);
+      input.value = '';
+      input.style.height = 'auto';
+
+      // Show typing indicator
+      const typingId = showTyping();
+
+      // Disable send btn
+      document.getElementById('send-btn').disabled = true;
+
+      try {
+        const res = await fetch('/api/send/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+          body: JSON.stringify({ message, conversation_id: currentConvId })
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          const bodyText = await res.text();
+          throw new Error(`Server returned ${res.status}. ${bodyText.slice(0, 120)}`);
+        }
+
+        const data = await res.json();
+        removeTyping(typingId);
+
+        if (!res.ok || data.error) {
+          appendMessage('assistant', '⚠️ Error: ' + data.error);
+        } else {
+          currentConvId = data.conversation_id;
+          appendMessage('assistant', data.response);
+          document.getElementById('chat-title').textContent = data.conversation_title;
+          updateSidebarConv(data.conversation_id, data.conversation_title);
+        }
+      } catch (err) {
+        removeTyping(typingId);
+        appendMessage('assistant', '⚠️ ' + (err.message || 'Could not reach the server. Please try again.'));
+      }
+
+      document.getElementById('send-btn').disabled = false;
+      document.getElementById('message-input').focus();
+    }
+
+    // ── Append message bubble ────────────────────────────────────────
+    function appendMessage(role, content) {
+      const container = document.getElementById('messages-container');
+      const isUser = role === 'user';
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+
+      const wrapper = document.createElement('div');
+      wrapper.className = `flex animate-slide-up ${isUser ? 'justify-end' : 'justify-start'}`;
+
+      const escapedContent = content.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+
+      if (isUser) {
+        wrapper.innerHTML = `
+          <div class="max-w-[75%]">
+            <div class="user-bubble text-white px-4 py-3 text-sm leading-relaxed">${escapedContent}</div>
+            <p class="text-xs text-ink-500 mt-1 text-right">${time}</p>
+          </div>
+          <div class="w-7 h-7 rounded-lg bg-ink-700 flex items-center justify-center ml-2.5 shrink-0 mt-1">
+            <svg class="w-3.5 h-3.5 text-ink-300" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/></svg>
+          </div>`;
+      } else {
+        wrapper.innerHTML = `
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center mr-2.5 shrink-0 mt-1 shadow-md shadow-teal-500/20">
+            <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M2 5a2 2 0 012-2h7a2 2 0 012 2v4a2 2 0 01-2 2H9l-3 3v-3H4a2 2 0 01-2-2V5z"/></svg>
+          </div>
+          <div class="max-w-[75%] bot-bubble-container relative">
+            <div class="bot-bubble text-ink-100 px-4 py-3 text-sm leading-relaxed">${escapedContent}</div>
+            <p class="text-xs text-ink-500 mt-1 text-left">${time}</p>
+          </div>`;
+      }
+
+      container.appendChild(wrapper);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // ── Typing indicator ─────────────────────────────────────────────
+    function showTyping() {
+      const container = document.getElementById('messages-container');
+      const id = 'typing-' + Date.now();
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = 'flex justify-start animate-fade-in';
+      el.innerHTML = `
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center mr-2.5 shrink-0 mt-1 shadow-md shadow-teal-500/20">
+          <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M2 5a2 2 0 012-2h7a2 2 0 012 2v4a2 2 0 01-2 2H9l-3 3v-3H4a2 2 0 01-2-2V5z"/></svg>
+        </div>
+        <div class="bot-bubble px-4 py-3.5 flex items-center gap-1">
+          <span class="typing-dot"></span>
+          <span class="typing-dot"></span>
+          <span class="typing-dot"></span>
+        </div>`;
+      container.appendChild(el);
+      container.scrollTop = container.scrollHeight;
+      return id;
+    }
+
+    function removeTyping(id) {
+      document.getElementById(id)?.remove();
+    }
+
+    // ── Sidebar conversation management ──────────────────────────────
+    function updateSidebarConv(id, title) {
+      const list = document.getElementById('conv-list');
+      const empty = document.getElementById('empty-history');
+      if (empty) empty.remove();
+
+      let existing = list.querySelector(`[data-id="${id}"]`);
+      if (!existing) {
+        existing = document.createElement('div');
+        existing.className = 'conv-item px-3 py-2.5 group flex items-center gap-2 active';
+        existing.setAttribute('data-id', id);
+        existing.onclick = () => loadConversation(id);
+        existing.innerHTML = `
+          <svg class="w-3.5 h-3.5 text-ink-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+          <span class="text-sm text-ink-300 truncate flex-1">${title}</span>
+          <button onclick="event.stopPropagation(); deleteConv(${id}, this)" class="opacity-0 group-hover:opacity-100 text-ink-500 hover:text-red-400 transition-all">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>`;
+        list.insertBefore(existing, list.firstChild);
+      }
+
+      // Remove active from others
+      list.querySelectorAll('.conv-item').forEach(el => el.classList.remove('active'));
+      existing.classList.add('active');
+      existing.querySelector('span').textContent = title;
+    }
+
+    function loadConversation(id) {
+      window.location.href = `/chat/${id}/`;
+    }
+
+    async function deleteConv(id, btn) {
+      if (!confirm('Delete this conversation?')) return;
+      try {
+        await fetch(`/api/delete/${id}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrfToken } });
+        btn.closest('.conv-item').remove();
+        if (currentConvId === id) {
+          currentConvId = null;
+          window.location.href = '/';
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function startNewChat() {
+      window.location.href = '/';
+    }
+
+    // Focus input on load
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('message-input').focus();
+      });
+    } else {
+      document.getElementById('message-input').focus();
+    }
+
+    // ── VOICE FEATURES ─────────────────────────────────────────────────
+
+    // Initialize voice recognition
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const speechSynthesis = window.speechSynthesis;
+    let recognition = null;
+    let isListening = false;
+    let currentUtterance = null;
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onstart = () => {
+        isListening = true;
+        const btn = document.getElementById('voice-input-btn');
+        btn.classList.remove('bg-ink-700', 'text-ink-300', 'hover:text-teal-400');
+        btn.classList.add('bg-red-600', 'text-white', 'animate-pulse');
+      };
+
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            document.getElementById('message-input').value = transcript;
+            autoResize(document.getElementById('message-input'));
+          }
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.error('Speech recognition error:', event.error);
+        isListening = false;
+        updateVoiceBtn();
+        if (event.error !== 'no-speech') {
+          alert('Microphone error: ' + event.error);
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        updateVoiceBtn();
+      };
+    }
+
+    function updateVoiceBtn() {
+      const btn = document.getElementById('voice-input-btn');
+      if (isListening) {
+        btn.classList.remove('bg-ink-700', 'text-ink-300', 'hover:text-teal-400');
+        btn.classList.add('bg-red-600', 'text-white', 'animate-pulse');
+      } else {
+        btn.classList.remove('bg-red-600', 'text-white', 'animate-pulse');
+        btn.classList.add('bg-ink-700', 'text-ink-300', 'hover:text-teal-400');
+      }
+    }
+
+    function toggleVoiceInput() {
+      if (!recognition) {
+        alert('Speech recognition not supported in your browser. Use Chrome, Edge, or Safari.');
+        return;
+      }
+
+      if (isListening) {
+        recognition.stop();
+        isListening = false;
+      } else {
+        document.getElementById('message-input').value = '';
+        recognition.start();
+      }
+      updateVoiceBtn();
+    }
+
+    // Text-to-Speech function
+    let isSpeaking = false;
+    let currentSpeakingBtn = null;
+
+    function speakResponse(text, button) {
+      if (!speechSynthesis) {
+        alert('Text-to-speech not supported in your browser');
+        return;
+      }
+
+      // If already speaking, stop it
+      if (isSpeaking) {
+        speechSynthesis.cancel();
+        isSpeaking = false;
+        if (currentSpeakingBtn) {
+          currentSpeakingBtn.classList.remove('speaking');
+          currentSpeakingBtn.innerHTML = '🔊';
+          currentSpeakingBtn.disabled = false;
+        }
+        return;
+      }
+
+      // Cancel any ongoing speech
+      speechSynthesis.cancel();
+
+      // Clean HTML tags from text
+      const cleanText = text.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, '').substring(0, 1000);
+
+      if (!cleanText.trim()) {
+        alert('Nothing to speak');
+        return;
+      }
+
+      isSpeaking = true;
+      currentSpeakingBtn = button;
+
+      // Update button to show speaking state
+      button.classList.add('speaking');
+      button.innerHTML = '⏹';
+      button.disabled = false;
+
+      currentUtterance = new SpeechSynthesisUtterance(cleanText);
+      
+      // Select best female voice with clear, sweet tone
+      const voices = speechSynthesis.getVoices();
+      
+      // Priority list for sweet, clear female voices
+      let femaleVoice = voices.find(voice => {
+        const name = voice.name.toLowerCase();
+        return (
+          name.includes('samantha') || 
+          name.includes('victoria') ||
+          name.includes('moira') ||
+          name.includes('zira') ||
+          name.includes('karen') ||
+          (name.includes('female') && !name.includes('male')) ||
+          (name.includes('woman') && !name.includes('man'))
+        );
+      });
+      
+      // Secondary fallback - look for any female voice
+      if (!femaleVoice) {
+        femaleVoice = voices.find(voice => 
+          voice.name.toLowerCase().includes('girl') ||
+          voice.name.toLowerCase().includes('woman')
+        );
+      }
+      
+      // Final fallback - use second available voice (usually female on most systems)
+      if (!femaleVoice && voices.length > 0) {
+        femaleVoice = voices[1] || voices[0];
+      }
+
+      if (femaleVoice) {
+        currentUtterance.voice = femaleVoice;
+      }
+      
+      // Clear and sweet voice settings
+      currentUtterance.rate = 0.85;        // Slower for clarity
+      currentUtterance.pitch = 1.35;       // Slightly higher for sweet tone
+      currentUtterance.volume = 1;         // Full volume for clarity
+
+      currentUtterance.onend = () => {
+        isSpeaking = false;
+        if (currentSpeakingBtn) {
+          currentSpeakingBtn.classList.remove('speaking');
+          currentSpeakingBtn.innerHTML = '🔊';
+          currentSpeakingBtn.disabled = false;
+        }
+      };
+
+      currentUtterance.onerror = (event) => {
+        console.error('Speech synthesis error:', event.error);
+        isSpeaking = false;
+        if (currentSpeakingBtn) {
+          currentSpeakingBtn.classList.remove('speaking');
+          currentSpeakingBtn.innerHTML = '🔊';
+          currentSpeakingBtn.disabled = false;
+        }
+      };
+
+      speechSynthesis.speak(currentUtterance);
+    }
+
+    // Copy to clipboard function
+    function copyToClipboard(text, button) {
+      const cleanText = text.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, '');
+      
+      navigator.clipboard.writeText(cleanText).then(() => {
+        // Show feedback
+        const originalHTML = button.innerHTML;
+        button.innerHTML = '✓';
+        button.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+        
+        setTimeout(() => {
+          button.innerHTML = originalHTML;
+          button.style.background = 'linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)';
+        }, 2000);
+        
+        // Show toast notification
+        const toast = document.createElement('div');
+        toast.className = 'copy-feedback';
+        toast.textContent = 'Copied to clipboard!';
+        document.body.appendChild(toast);
+        
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateX(400px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 2000);
+      }).catch(err => {
+        console.error('Failed to copy:', err);
+        alert('Failed to copy text');
+      });
+    }
+
+    // Enhance appendMessage to add action buttons (speak & copy)
+    (function() {
+      const originalAppendMessage = window.appendMessage;
+      window.appendMessage = function(role, content) {
+        originalAppendMessage.call(this, role, content);
+
+        if (role === 'assistant') {
+          setTimeout(() => {
+            const container = document.getElementById('messages-container');
+            const lastMessage = container.lastElementChild;
+            if (lastMessage) {
+              const botBubble = lastMessage.querySelector('.bot-bubble');
+              if (botBubble && !botBubble.querySelector('.bot-action-buttons')) {
+                // Wrap bot bubble in container for positioning
+                const bubbleWrapper = botBubble.parentElement;
+                if (!bubbleWrapper.classList.contains('bot-bubble-container')) {
+                  bubbleWrapper.classList.add('bot-bubble-container');
+                  bubbleWrapper.style.position = 'relative';
+                }
+
+                // Create action buttons container
+                const actionsDiv = document.createElement('div');
+                actionsDiv.className = 'bot-action-buttons';
+
+                // Create copy button
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'action-btn';
+                copyBtn.innerHTML = '📋';
+                copyBtn.title = 'Copy response';
+                copyBtn.onclick = (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  copyToClipboard(content, copyBtn);
+                };
+
+                // Create speak button
+                const speakBtn = document.createElement('button');
+                speakBtn.type = 'button';
+                speakBtn.className = 'action-btn';
+                speakBtn.innerHTML = '🔊';
+                speakBtn.title = 'Speak response (Female Voice)';
+                speakBtn.onclick = (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  speakResponse(content, speakBtn);
+                };
+                
+                // Add buttons to container
+                actionsDiv.appendChild(copyBtn);
+                actionsDiv.appendChild(speakBtn);
+                
+                // Add container to bubble wrapper
+                bubbleWrapper.appendChild(actionsDiv);
+              }
+            }
+          }, 100);
+        }
+      };
+    })();
+
+  </script>
+</body>
+</html>
